@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#07152d">
+<title>TURBO RUSH 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07152d;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;top:14px;left:0;right:0;display:flex;justify-content:space-between;padding:0 16px;color:white;font-weight:900;font-size:18px;text-shadow:0 2px 5px #001;pointer-events:none}
+.pill{background:#07152dcc;border:1px solid #ffffff35;border-radius:14px;padding:9px 13px}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#06152b88,#06152bdd);color:white;text-align:center;padding:24px}
+.panel{width:min(420px,100%);padding:28px 22px;border:1px solid #ffffff35;border-radius:26px;background:linear-gradient(145deg,#142f57ee,#07152fee);box-shadow:0 20px 70px #0008}
+h1{font-size:clamp(32px,9vw,48px);line-height:.95;margin:0 0 12px;font-style:italic;letter-spacing:-1.5px;color:#ffcf35;text-shadow:0 4px 0 #b34c12}
+p{color:#d8e7ff;line-height:1.5;margin:10px 0 22px}
+button{border:0;border-radius:16px;background:linear-gradient(180deg,#ffdb4a,#ff8d1d);color:#291300;font-size:20px;font-weight:900;padding:16px 28px;min-width:190px;box-shadow:0 6px 0 #a94b0a;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 3px 0 #a94b0a}
+#hint{position:fixed;bottom:18px;left:0;right:0;text-align:center;color:#fff9;font-size:12px;pointer-events:none}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud" class="hidden"><div class="pill">⭐ <span id="score">0</span></div><div class="pill">🪙 <span id="coins">0</span></div></div>
+<div id="overlay"><div class="panel"><h1>TURBO<br>RUSH 3D</h1><p>Üç şeritte koş, engellerden kaç ve altınları topla!<br><b>Kaydır:</b> sağ / sol / zıpla / kay</p><button id="start">OYNA</button></div></div>
+<div id="hint" class="hidden">← → Şerit değiştir · ↑ Zıpla · ↓ Kay</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+(()=>{
+const root=document.getElementById('game'), overlay=document.getElementById('overlay'), startBtn=document.getElementById('start');
+if(!window.THREE){overlay.innerHTML='<div class="panel"><h1>TURBO RUSH 3D</h1><p>3D motor yüklenemedi. İnternet bağlantını kontrol edip sayfayı yenile.</p><button onclick="location.reload()">YENİLE</button></div>';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x83d8ff);scene.fog=new THREE.Fog(0x83d8ff,28,100);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);camera.position.set(0,5.8,10);camera.lookAt(0,1,-5);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x54718c,1.25));
+const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(-5,12,8);sun.castShadow=true;scene.add(sun);
+const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
+const roadMat=mat(0x303d52),white=mat(0xffffff),yellow=mat(0xffd43b),green=mat(0x36b86b),blue=mat(0x168bff),red=mat(0xff493d),dark=mat(0x172033),skin=mat(0xf2bd91);
+function box(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o;}
+const ground=box(80,.2,150,mat(0x48b96f),0,-.25,-48);
+const road=box(9,.18,150,roadMat,0,-.08,-48);
+for(let x of [-4.65,4.65])box(.16,.24,150,white,x,.02,-48);
+let dashes=[];for(let z=8;z>-100;z-=7){for(let x of [-1.5,1.5])dashes.push(box(.09,.035,3,white,x,.04,z));}
+for(let side of [-1,1]){for(let z=5;z>-100;z-=12){let h=2+Math.random()*4;box(2.5,h,2,mat([0x9c83d9,0xf3a44c,0x5b9ed1,0xe47b91][Math.floor(Math.random()*4)]),side*(7+Math.random()*2),h/2-.1,z);}}
+const player=new THREE.Group();scene.add(player);
+let torso=new THREE.Mesh(new THREE.BoxGeometry(.72,.9,.42),blue);torso.position.y=1.2;torso.castShadow=true;player.add(torso);
+let head=new THREE.Mesh(new THREE.SphereGeometry(.31,18,14),skin);head.position.y=1.88;head.castShadow=true;player.add(head);
+let hair=new THREE.Mesh(new THREE.SphereGeometry(.32,16,10,0,Math.PI*2,0,Math.PI/2),dark);hair.position.y=2.02;player.add(hair);
+for(let s of [-1,1]){let arm=new THREE.Mesh(new THREE.BoxGeometry(.2,.72,.22),skin);arm.position.set(s*.48,1.25,0);arm.rotation.z=s*.2;player.add(arm);let leg=new THREE.Mesh(new THREE.BoxGeometry(.25,.65,.28),dark);leg.position.set(s*.2,.43,0);player.add(leg);}
+player.position.set(0,0,3);
+const lanes=[-3,0,3];let lane=1,jump=0,slide=0,runTime=0,active=false,score=0,coins=0,speed=18,spawn=0,objects=[];
+function makeObstacle(laneIndex,z){let g=new THREE.Group();let type=Math.random()<.55?'barrier':'block';if(type==='barrier'){let base=new THREE.Mesh(new THREE.BoxGeometry(1.8,.65,.55),red);base.position.y=.38;g.add(base);let stripe=new THREE.Mesh(new THREE.BoxGeometry(1.82,.13,.57),white);stripe.position.y=.45;g.add(stripe);}else{let b=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.55,1),yellow);b.position.y=.82;g.add(b);let stripe=new THREE.Mesh(new THREE.BoxGeometry(1.52,.16,1.02),red);stripe.position.y=1.1;g.add(stripe);}g.position.set(lanes[laneIndex],0,z);scene.add(g);objects.push({mesh:g,type:'obstacle',hit:false});}
+function makeCoin(laneIndex,z){let m=new THREE.Mesh(new THREE.TorusGeometry(.34,.11,10,20),yellow);m.position.set(lanes[laneIndex],1.25,z);m.rotation.y=Math.PI/2;scene.add(m);objects.push({mesh:m,type:'coin',hit:false});}
+function spawnWave(){let l=Math.floor(Math.random()*3);makeObstacle(l,-78);if(Math.random()<.8){let cl=Math.floor(Math.random()*3);for(let i=0;i<5;i++)makeCoin(cl,-84-i*2.3);}}
+function reset(){objects.forEach(o=>scene.remove(o.mesh));objects=[];lane=1;jump=0;slide=0;runTime=0;score=0;coins=0;speed=18;spawn=0;player.position.set(0,0,3);document.getElementById('score').textContent='0';document.getElementById('coins').textContent='0';}
+function endGame(){active=false;overlay.classList.remove('hidden');document.getElementById('hud').classList.add('hidden');document.getElementById('hint').classList.add('hidden');overlay.innerHTML=`<div class="panel"><h1>OYUN BİTTİ!</h1><p>Skor: <b>${Math.floor(score)}</b><br>Toplanan altın: <b>${coins}</b></p><button id="again">TEKRAR OYNA</button></div>`;document.getElementById('again').onclick=startGame;}
+function startGame(){reset();active=true;overlay.classList.add('hidden');document.getElementById('hud').classList.remove('hidden');document.getElementById('hint').classList.remove('hidden');}
+startBtn.onclick=startGame;
+function move(dir){if(!active)return;if(dir==='left')lane=Math.max(0,lane-1);if(dir==='right')lane=Math.min(2,lane+1);if(dir==='jump'&&jump<=0&&slide<=0)jump=1;if(dir==='slide'&&jump<=0)slide=.75;}
+let sx=0,sy=0;renderer.domElement.addEventListener('touchstart',e=>{let t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;},{passive:true});
+renderer.domElement.addEventListener('touchend',e=>{let t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;if(Math.abs(dx)>Math.abs(dy))move(dx>0?'right':'left');else move(dy<0?'jump':'slide');},{passive:true});
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')move('left');if(e.key==='ArrowRight'||e.key==='d')move('right');if(e.key==='ArrowUp'||e.key===' ')move('jump');if(e.key==='ArrowDown'||e.key==='s')move('slide');});
+let last=performance.now();
+function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.04);last=now;
+if(active){runTime+=dt;score+=dt*10;speed=Math.min(29,18+runTime*.16);spawn+=dt;if(spawn>Math.max(.62,1.15-(speed-18)*.025)){spawn=0;spawnWave();}
+player.position.x+=(lanes[lane]-player.position.x)*Math.min(1,dt*13);
+if(jump>0){jump=Math.max(0,jump-dt);player.position.y=Math.sin((1-jump)*Math.PI/.95)*1.65;}else player.position.y=0;
+if(slide>0){slide=Math.max(0,slide-dt);player.scale.y=.48;}else player.scale.y=1;
+player.rotation.z+=(lane===0?.08:lane===2?-.08:0-player.rotation.z)*dt*5;
+torso.rotation.x=Math.sin(runTime*13)*.08;
+for(let i=objects.length-1;i>=0;i--){let o=objects[i];o.mesh.position.z+=speed*dt;if(o.type==='coin')o.mesh.rotation.z+=dt*3;
+let dx=Math.abs(o.mesh.position.x-player.position.x),dz=Math.abs(o.mesh.position.z-player.position.z);
+if(!o.hit&&dx<1.05&&dz<1.15){o.hit=true;if(o.type==='coin'){coins++;document.getElementById('coins').textContent=coins;scene.remove(o.mesh);}else{let safe=jump>.12||(slide>.12&&o.mesh.children.length>0&&o.mesh.children[0].geometry.parameters.height<1);if(!safe){endGame();break;}}}
+if(o.mesh.position.z>12||o.hit&&o.type==='coin'){scene.remove(o.mesh);objects.splice(i,1);}}
+document.getElementById('score').textContent=Math.floor(score);
+for(let d of dashes){d.position.z+=speed*dt;if(d.position.z>12)d.position.z=-100;}
+}
+camera.position.x+=(player.position.x*.22-camera.position.x)*dt*2;camera.lookAt(player.position.x*.15,1,-5);
+renderer.render(scene,camera);}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body>
+</html>
